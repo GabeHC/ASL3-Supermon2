@@ -10,6 +10,7 @@ STATE_FILE="$STATE_DIR/install.meta"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMPDIR_PATH=""
+CREATED_SRV_HTTP_LINK="0"
 
 log() {
     printf '[%s] %s\n' "$PROJECT_NAME" "$*" >&2
@@ -28,6 +29,10 @@ cleanup() {
 
     if [ -n "${TMPDIR_PATH:-}" ] && [ -d "$TMPDIR_PATH" ]; then
         rm -rf "$TMPDIR_PATH"
+    fi
+
+    if [ "$CREATED_SRV_HTTP_LINK" = "1" ] && [ -L /srv/http ]; then
+        rm -f /srv/http
     fi
 }
 
@@ -206,7 +211,11 @@ EOF
 
         (
             cd "$out_dir"
-            yes "" | env PATH="$dialog_shim_dir:$PATH" SM2_DIALOG_LOG_FILE="/root/asl3-supermon2-dialog.log" bash ./supermon2-V2.0.tar
+            {
+                printf 'y\n'
+                printf 'y\n'
+                yes ""
+            } | env PATH="$dialog_shim_dir:$PATH" SM2_DIALOG_LOG_FILE="/root/asl3-supermon2-dialog.log" bash ./supermon2-V2.0.tar
         ) || die "Upstream Supermon2 payload execution failed"
     else
         (
@@ -218,9 +227,29 @@ EOF
     return 0
 }
 
+prepare_upstream_compat_paths() {
+    local install_dir="$1"
+    local install_parent
+
+    install_parent="$(dirname "$install_dir")"
+
+    if [ ! -e /srv/http ]; then
+        ln -s "$install_parent" /srv/http
+        CREATED_SRV_HTTP_LINK="1"
+        log "Created temporary compatibility link: /srv/http -> $install_parent"
+    fi
+
+    mkdir -p /srv/http/supermon2
+}
+
 locate_source_root() {
     local extracted_root="$1"
     local hit
+
+    if [ -f /srv/http/supermon2/index.php ]; then
+        printf '%s\n' "/srv/http/supermon2"
+        return 0
+    fi
 
     if [ -f "$extracted_root/index.php" ]; then
         printf '%s\n' "$extracted_root"
@@ -387,11 +416,14 @@ main() {
     extracted_dir="$TMPDIR_PATH/extracted"
 
     source_url=$(download_supermon2 "$archive_file")
+    backup_file=$(backup_existing_install "$install_dir")
+    prepare_upstream_compat_paths "$install_dir"
     extract_archive "$archive_file" "$extracted_dir"
     src_dir=$(locate_source_root "$extracted_dir")
 
-    backup_file=$(backup_existing_install "$install_dir")
-    install_supermon2 "$src_dir" "$install_dir"
+    if [ "$src_dir" != "$install_dir" ]; then
+        install_supermon2 "$src_dir" "$install_dir"
+    fi
     apply_compatibility_fixes "$install_dir"
     fix_permissions "$install_dir"
 
