@@ -44,6 +44,8 @@ Compatibility changes are applied as a thin layer in this project, not by editin
 
 - Debian 12 / Apache path compatibility:
 	- Temporary runtime compatibility for upstream `/srv/http` assumptions.
+	- Installer behavior: if `/srv/http` does not exist, a temporary `/srv/http -> <Apache parent>` symlink is created for the run and removed during cleanup.
+	- Safety behavior: if `/srv/http` already exists before install, installer does not delete or replace it.
 	- Normalization to ASL3 web paths under `/var/www/html`.
 - PHP 8 compatibility:
 	- Convert deprecated string offset syntax from `$var{0}` to `$var[0]`.
