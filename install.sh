@@ -1,0 +1,318 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_NAME="ASL3-Supermon2"
+DEFAULT_INSTALL_SUBDIR="supermon2"
+DEFAULT_SM2_SOURCE_URL="https://www.hamradiolife.org/Supermon2.tgz"
+BACKUP_DIR="/var/backups/asl3-supermon2"
+STATE_DIR="/var/lib/asl3-supermon2"
+STATE_FILE="$STATE_DIR/install.meta"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+log() {
+    printf '[%s] %s\n' "$PROJECT_NAME" "$*" >&2
+}
+
+die() {
+    printf '[%s] ERROR: %s\n' "$PROJECT_NAME" "$*" >&2
+    exit 1
+}
+
+require_root() {
+    if [ "${EUID}" -ne 0 ]; then
+        die "Run as root (example: sudo bash install.sh)"
+    fi
+}
+
+require_command() {
+    local cmd="$1"
+    command -v "$cmd" >/dev/null 2>&1 || die "Missing required command: $cmd"
+}
+
+require_local_assets() {
+    [ -f "$SCRIPT_DIR/verify.sh" ] || die "Missing required script: $SCRIPT_DIR/verify.sh"
+    [ -d "$SCRIPT_DIR/patches" ] || die "Missing required directory: $SCRIPT_DIR/patches"
+}
+
+detect_debian_version() {
+    local version
+    if [ -r /etc/os-release ]; then
+        version=$(awk -F= '$1=="VERSION_ID" {gsub(/"/, "", $2); print $2}' /etc/os-release)
+        printf '%s\n' "$version"
+        return 0
+    fi
+    return 1
+}
+
+detect_asl3() {
+    if [ ! -f /etc/asterisk/rpt.conf ]; then
+        return 1
+    fi
+
+    if command -v asterisk >/dev/null 2>&1; then
+        if asterisk -rx "core show version" 2>/dev/null | grep -Eiq 'allstar|asl'; then
+            return 0
+        fi
+    fi
+
+    if dpkg -l 2>/dev/null | grep -Eiq '^ii\s+allstar'; then
+        return 0
+    fi
+
+    # If /etc/asterisk exists with rpt.conf we still treat this as ASL-like.
+    return 0
+}
+
+detect_php_version() {
+    php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null
+}
+
+detect_apache_docroot() {
+    local cfg docroot
+    for cfg in /etc/apache2/sites-enabled/*.conf /etc/apache2/sites-available/*.conf; do
+        [ -f "$cfg" ] || continue
+        docroot=$(awk 'tolower($1)=="documentroot" {print $2; exit}' "$cfg" 2>/dev/null || true)
+        if [ -n "${docroot:-}" ]; then
+            printf '%s\n' "$docroot"
+            return 0
+        fi
+    done
+
+    if [ -d /var/www/html ]; then
+        printf '/var/www/html\n'
+        return 0
+    fi
+
+    return 1
+}
+
+download_supermon2() {
+    local out_file="$1"
+    local selected_url="${SM2_SOURCE_URL:-$DEFAULT_SM2_SOURCE_URL}"
+
+    [ -n "$selected_url" ] || die "No Supermon2 source URL configured. Set SM2_SOURCE_URL or DEFAULT_SM2_SOURCE_URL."
+
+    if [ -n "${SM2_SOURCE_URL:-}" ]; then
+        log "Downloading Supermon2 from SM2_SOURCE_URL"
+    else
+        log "Downloading Supermon2 from default source URL"
+    fi
+
+    curl -fsSL "$selected_url" -o "$out_file" || die "Failed to download from $selected_url"
+    printf '%s\n' "$selected_url"
+}
+
+extract_archive() {
+    local archive="$1"
+    local out_dir="$2"
+
+    mkdir -p "$out_dir"
+
+    if tar -tzf "$archive" >/dev/null 2>&1; then
+        tar -xzf "$archive" -C "$out_dir"
+        return 0
+    fi
+
+    if command -v unzip >/dev/null 2>&1 && unzip -t "$archive" >/dev/null 2>&1; then
+        unzip -oq "$archive" -d "$out_dir"
+        return 0
+    fi
+
+    die "Downloaded file is not a supported archive (tar.gz or zip)."
+}
+
+locate_source_root() {
+    local extracted_root="$1"
+    local hit
+
+    if [ -f "$extracted_root/index.php" ]; then
+        printf '%s\n' "$extracted_root"
+        return 0
+    fi
+
+    hit=$(find "$extracted_root" -mindepth 1 -maxdepth 2 -type f -name 'index.php' | head -n1 || true)
+    if [ -n "$hit" ]; then
+        dirname "$hit"
+        return 0
+    fi
+
+    die "Could not locate Supermon2 source root after extraction."
+}
+
+backup_existing_install() {
+    local install_dir="$1"
+    local backup_file=""
+
+    mkdir -p "$BACKUP_DIR"
+
+    if [ -d "$install_dir" ] && [ "$(find "$install_dir" -mindepth 1 -maxdepth 1 | wc -l)" -gt 0 ]; then
+        backup_file="$BACKUP_DIR/supermon2-$(date +%Y%m%d-%H%M%S).tar.gz"
+        log "Backing up existing install to: $backup_file"
+        tar -C "$(dirname "$install_dir")" -czf "$backup_file" "$(basename "$install_dir")"
+    fi
+
+    printf '%s\n' "$backup_file"
+}
+
+install_supermon2() {
+    local src_dir="$1"
+    local install_dir="$2"
+
+    mkdir -p "$install_dir"
+
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete "$src_dir/" "$install_dir/"
+    else
+        find "$install_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+        cp -a "$src_dir/." "$install_dir/"
+    fi
+}
+
+apply_compatibility_fixes() {
+    local install_dir="$1"
+    local sed_file
+
+    log "Applying ASL3 and PHP 8 compatibility fixes"
+
+    for sed_file in "$SCRIPT_DIR"/patches/*.sed; do
+        [ -f "$sed_file" ] || continue
+        find "$install_dir" -type f -name '*.php' -exec sed -E -i -f "$sed_file" {} +
+    done
+
+    # Convert short open tags to full PHP tags where needed.
+    while IFS= read -r -d '' php_file; do
+        perl -0777 -i -pe 's/<\?(?!php|=|xml)/<?php /g' "$php_file"
+    done < <(find "$install_dir" -type f -name '*.php' -print0)
+}
+
+fix_permissions() {
+    local install_dir="$1"
+
+    log "Fixing filesystem permissions"
+    find "$install_dir" -type d -exec chmod 755 {} +
+    find "$install_dir" -type f -exec chmod 644 {} +
+
+    if id -u www-data >/dev/null 2>&1; then
+        chgrp -R www-data "$install_dir" || true
+        chmod -R g+rX "$install_dir"
+    fi
+}
+
+write_state_file() {
+    local install_dir="$1"
+    local docroot="$2"
+    local php_version="$3"
+    local source_url="$4"
+    local backup_file="$5"
+
+    mkdir -p "$STATE_DIR"
+    {
+        printf 'INSTALL_DIR=%q\n' "$install_dir"
+        printf 'DOCROOT=%q\n' "$docroot"
+        printf 'PHP_VERSION=%q\n' "$php_version"
+        printf 'SOURCE_URL=%q\n' "$source_url"
+        printf 'BACKUP_FILE=%q\n' "$backup_file"
+        printf 'INSTALLED_AT=%q\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    } > "$STATE_FILE"
+}
+
+print_summary() {
+    local debian_version="$1"
+    local php_version="$2"
+    local docroot="$3"
+    local install_dir="$4"
+    local source_url="$5"
+    local backup_file="$6"
+    local verify_result="$7"
+
+    printf '\nInstallation summary\n'
+    printf '  Debian version: %s\n' "$debian_version"
+    printf '  PHP version: %s\n' "$php_version"
+    printf '  Apache document root: %s\n' "$docroot"
+    printf '  Install directory: %s\n' "$install_dir"
+    printf '  Source URL: %s\n' "$source_url"
+    if [ -n "$backup_file" ]; then
+        printf '  Backup file: %s\n' "$backup_file"
+    else
+        printf '  Backup file: (no previous install detected)\n'
+    fi
+    printf '  Verification: %s\n\n' "$verify_result"
+}
+
+main() {
+    require_root
+    require_local_assets
+    require_command curl
+    require_command tar
+    require_command awk
+    require_command grep
+    require_command find
+    require_command sed
+    require_command perl
+    require_command php
+
+    local debian_version
+    debian_version=$(detect_debian_version || true)
+    [ -n "$debian_version" ] || die "Unable to detect Debian version"
+
+    local asl3_detected="no"
+    if detect_asl3; then
+        asl3_detected="yes"
+    fi
+
+    local php_version
+    php_version=$(detect_php_version || true)
+    [ -n "$php_version" ] || die "Unable to detect PHP version"
+
+    local docroot
+    docroot=$(detect_apache_docroot || true)
+    [ -n "$docroot" ] || die "Unable to detect Apache document root"
+
+    local install_dir="${SM2_INSTALL_DIR:-$docroot/$DEFAULT_INSTALL_SUBDIR}"
+
+    if [ "${SM2_IGNORE_ENV_CHECK:-0}" != "1" ]; then
+        [[ "$debian_version" == 12* ]] || die "Debian 12 is required (detected: $debian_version). Set SM2_IGNORE_ENV_CHECK=1 to bypass."
+        [ "$asl3_detected" = "yes" ] || die "AllStarLink 3 was not detected. Set SM2_IGNORE_ENV_CHECK=1 to bypass."
+        [[ "$php_version" == 8* ]] || die "PHP 8 is required (detected: $php_version). Set SM2_IGNORE_ENV_CHECK=1 to bypass."
+    fi
+
+    log "Debian version: $debian_version"
+    log "AllStarLink detection: $asl3_detected"
+    log "PHP version: $php_version"
+    log "Apache document root: $docroot"
+    log "Install directory: $install_dir"
+
+    local tmpdir archive_file extracted_dir src_dir source_url backup_file verify_result
+    tmpdir=$(mktemp -d)
+    trap 'rm -rf "$tmpdir"' EXIT
+
+    archive_file="$tmpdir/supermon2.archive"
+    extracted_dir="$tmpdir/extracted"
+
+    source_url=$(download_supermon2 "$archive_file")
+    extract_archive "$archive_file" "$extracted_dir"
+    src_dir=$(locate_source_root "$extracted_dir")
+
+    backup_file=$(backup_existing_install "$install_dir")
+    install_supermon2 "$src_dir" "$install_dir"
+    apply_compatibility_fixes "$install_dir"
+    fix_permissions "$install_dir"
+
+    if bash "$SCRIPT_DIR/verify.sh" --install-dir "$install_dir"; then
+        verify_result="PASS"
+    else
+        verify_result="FAIL"
+    fi
+
+    write_state_file "$install_dir" "$docroot" "$php_version" "$source_url" "$backup_file"
+    print_summary "$debian_version" "$php_version" "$docroot" "$install_dir" "$source_url" "$backup_file" "$verify_result"
+
+    if [ "$verify_result" != "PASS" ]; then
+        die "Installation completed, but verification failed. Review output above."
+    fi
+
+    log "Install completed successfully"
+}
+
+main "$@"
