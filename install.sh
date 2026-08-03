@@ -125,7 +125,7 @@ extract_archive() {
     log "Executing upstream Supermon2 payload script (per official instructions)"
     (
         cd "$out_dir"
-        ./supermon2-V2.0.tar
+        bash ./supermon2-V2.0.tar
     ) || die "Upstream Supermon2 payload execution failed"
 
     return 0
