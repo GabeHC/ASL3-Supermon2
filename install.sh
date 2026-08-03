@@ -9,6 +9,7 @@ STATE_DIR="/var/lib/asl3-supermon2"
 STATE_FILE="$STATE_DIR/install.meta"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TMPDIR_PATH=""
 
 log() {
     printf '[%s] %s\n' "$PROJECT_NAME" "$*" >&2
@@ -17,6 +18,12 @@ log() {
 die() {
     printf '[%s] ERROR: %s\n' "$PROJECT_NAME" "$*" >&2
     exit 1
+}
+
+cleanup() {
+    if [ -n "${TMPDIR_PATH:-}" ] && [ -d "$TMPDIR_PATH" ]; then
+        rm -rf "$TMPDIR_PATH"
+    fi
 }
 
 require_root() {
@@ -283,12 +290,12 @@ main() {
     log "Apache document root: $docroot"
     log "Install directory: $install_dir"
 
-    local tmpdir archive_file extracted_dir src_dir source_url backup_file verify_result
-    tmpdir=$(mktemp -d)
-    trap 'rm -rf "$tmpdir"' EXIT
+    local archive_file extracted_dir src_dir source_url backup_file verify_result
+    TMPDIR_PATH=$(mktemp -d)
+    trap cleanup EXIT
 
-    archive_file="$tmpdir/supermon2.archive"
-    extracted_dir="$tmpdir/extracted"
+    archive_file="$TMPDIR_PATH/supermon2.archive"
+    extracted_dir="$TMPDIR_PATH/extracted"
 
     source_url=$(download_supermon2 "$archive_file")
     extract_archive "$archive_file" "$extracted_dir"
