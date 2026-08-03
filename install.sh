@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_NAME="ASL3-Supermon2"
 DEFAULT_INSTALL_SUBDIR="supermon2"
-DEFAULT_SM2_SOURCE_URL=""
+DEFAULT_SM2_SOURCE_URL="https://crompton.com/hamradio/supermon2/supermon2-V2.0.tar"
 BACKUP_DIR="/var/backups/asl3-supermon2"
 STATE_DIR="/var/lib/asl3-supermon2"
 STATE_FILE="$STATE_DIR/install.meta"
@@ -106,27 +106,29 @@ download_supermon2() {
         log "Downloading Supermon2 from DEFAULT_SM2_SOURCE_URL"
     fi
 
-    curl -fsSL "$selected_url" -o "$out_file" || die "Failed to download from $selected_url"
+    wget -q -O "$out_file" "$selected_url" || die "Failed to download from $selected_url"
+    chmod 750 "$out_file" || die "Failed to chmod downloaded file: $out_file"
     printf '%s\n' "$selected_url"
 }
 
 extract_archive() {
     local archive="$1"
     local out_dir="$2"
+    local run_file
 
     mkdir -p "$out_dir"
+    run_file="$out_dir/supermon2-V2.0.tar"
 
-    if tar -tzf "$archive" >/dev/null 2>&1; then
-        tar -xzf "$archive" -C "$out_dir"
-        return 0
-    fi
+    cp "$archive" "$run_file" || die "Failed to prepare upstream installer payload"
+    chmod 750 "$run_file" || die "Failed to chmod upstream installer payload"
 
-    if command -v unzip >/dev/null 2>&1 && unzip -t "$archive" >/dev/null 2>&1; then
-        unzip -oq "$archive" -d "$out_dir"
-        return 0
-    fi
+    log "Executing upstream Supermon2 payload script (per official instructions)"
+    (
+        cd "$out_dir"
+        ./supermon2-V2.0.tar
+    ) || die "Upstream Supermon2 payload execution failed"
 
-    die "Downloaded file is not a supported archive (tar.gz or zip)."
+    return 0
 }
 
 locate_source_root() {
@@ -250,7 +252,7 @@ print_summary() {
 main() {
     require_root
     require_local_assets
-    require_command curl
+    require_command wget
     require_command tar
     require_command awk
     require_command grep
