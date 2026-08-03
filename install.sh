@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_NAME="ASL3-Supermon2"
 DEFAULT_INSTALL_SUBDIR="supermon2"
-DEFAULT_SM2_SOURCE_URL="https://www.hamradiolife.org/Supermon2.tgz"
+DEFAULT_SM2_SOURCE_URL=""
 BACKUP_DIR="/var/backups/asl3-supermon2"
 STATE_DIR="/var/lib/asl3-supermon2"
 STATE_FILE="$STATE_DIR/install.meta"
@@ -98,12 +98,12 @@ download_supermon2() {
     local out_file="$1"
     local selected_url="${SM2_SOURCE_URL:-$DEFAULT_SM2_SOURCE_URL}"
 
-    [ -n "$selected_url" ] || die "No Supermon2 source URL configured. Set SM2_SOURCE_URL or DEFAULT_SM2_SOURCE_URL."
+    [ -n "$selected_url" ] || die "No Supermon2 source URL configured. Set SM2_SOURCE_URL to the official Supermon2 archive URL."
 
     if [ -n "${SM2_SOURCE_URL:-}" ]; then
         log "Downloading Supermon2 from SM2_SOURCE_URL"
     else
-        log "Downloading Supermon2 from default source URL"
+        log "Downloading Supermon2 from DEFAULT_SM2_SOURCE_URL"
     fi
 
     curl -fsSL "$selected_url" -o "$out_file" || die "Failed to download from $selected_url"

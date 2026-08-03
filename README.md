@@ -20,8 +20,8 @@ sudo bash install.sh
 
 Optional environment overrides:
 
-- `DEFAULT_SM2_SOURCE_URL` in `install.sh`: the single default source URL used when no override is provided
-- `SM2_SOURCE_URL`: optional explicit Supermon2 archive URL override for controlled testing
+- `SM2_SOURCE_URL`: required explicit Supermon2 archive URL (single source used for the run)
+- `DEFAULT_SM2_SOURCE_URL` in `install.sh`: optional fallback if you decide to pin one manually
 - `SM2_INSTALL_DIR`: target install directory (default: detected Apache document root + `/supermon2`)
 - `SM2_IGNORE_ENV_CHECK=1`: bypass strict Debian/ASL checks
 
