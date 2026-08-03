@@ -6,6 +6,21 @@ ASL3-Supermon2 restores the original Supermon2 on AllStarLink 3 (Debian 12 + PHP
 
 This project does not rewrite Supermon2. It follows the original installation procedure, then applies only compatibility fixes needed for modern ASL3 systems.
 
+## Design Philosophy
+
+This project intentionally does not modify the upstream Supermon2 installer.
+
+The wrapper only:
+
+- Detects ASL3 / Debian 12
+- Applies known PHP 8 compatibility fixes
+- Provides temporary compatibility where required
+- Verifies installation
+
+All other installation logic remains the responsibility of the official Supermon2 installer.
+
+**That directory is created by the official Supermon2 installer, not by this project.**
+
 ## Supported systems
 
 - AllStarLink 3
