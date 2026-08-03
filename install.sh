@@ -214,7 +214,6 @@ EOF
             {
                 printf 'y\n'
                 printf 'y\n'
-                yes ""
             } | env PATH="$dialog_shim_dir:$PATH" SM2_DIALOG_LOG_FILE="/root/asl3-supermon2-dialog.log" bash ./supermon2-V2.0.tar
         ) || die "Upstream Supermon2 payload execution failed"
     else
@@ -239,7 +238,7 @@ prepare_upstream_compat_paths() {
         log "Created temporary compatibility link: /srv/http -> $install_parent"
     fi
 
-    mkdir -p /srv/http/supermon2
+    mkdir -p /srv/http
 }
 
 locate_source_root() {
