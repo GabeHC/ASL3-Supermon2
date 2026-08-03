@@ -22,11 +22,6 @@ die() {
 }
 
 cleanup() {
-    if [ "${SM2_KEEP_TMP:-0}" = "1" ]; then
-        log "Keeping temporary workspace: $TMPDIR_PATH"
-        return
-    fi
-
     if [ -n "${TMPDIR_PATH:-}" ] && [ -d "$TMPDIR_PATH" ]; then
         rm -rf "$TMPDIR_PATH"
     fi
@@ -142,9 +137,6 @@ extract_archive() {
 #!/usr/bin/env bash
 set -uo pipefail
 
-log_file="${SM2_DIALOG_LOG_FILE:-/tmp/asl3-supermon2-dialog.log}"
-printf 'dialog %s\n' "$*" >> "$log_file"
-
 default_item=""
 prev=""
 for arg in "$@"; do
@@ -214,7 +206,7 @@ EOF
             {
                 printf 'y\n'
                 printf 'y\n'
-            } | env PATH="$dialog_shim_dir:$PATH" SM2_DIALOG_LOG_FILE="/root/asl3-supermon2-dialog.log" bash ./supermon2-V2.0.tar
+            } | env PATH="$dialog_shim_dir:$PATH" bash ./supermon2-V2.0.tar
         ) || die "Upstream Supermon2 payload execution failed"
     else
         (

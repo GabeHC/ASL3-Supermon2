@@ -1,18 +1,31 @@
 # ASL3-Supermon2
 
-ASL3-Supermon2 is a lightweight installer project that restores the original Supermon2 on AllStarLink 3 (Debian 12 / PHP 8).
+## Project purpose
 
-This project is not a framework, not a rewrite, and not a replacement for Supermon2. It only automates install, compatibility patching, verification, and rollback.
+ASL3-Supermon2 restores the original Supermon2 on AllStarLink 3 (Debian 12 + PHP 8) with minimal changes.
+
+This project does not rewrite Supermon2. It follows the original installation procedure, then applies only compatibility fixes needed for modern ASL3 systems.
 
 ## Supported systems
 
-- AllStarLink 3 hosts
+- AllStarLink 3
 - Debian 12
-- Apache + PHP 8.x
+- Apache on Debian (`/var/www/html`)
+- PHP 8.x
 
-## Installation
+## Installation flow
 
-Run from the project directory:
+The installer mirrors the official Supermon2 V2.0 flow:
+
+1. Detect ASL3, Debian version, PHP version, and Apache document root.
+2. Download the upstream V2.0 installer script.
+3. Run the upstream script directly (`./supermon2-V2.0.tar`) and auto-answer the observed yes/no prompts.
+4. Apply ASL3 compatibility patches.
+5. Fix file permissions.
+6. Run verification.
+7. Save install metadata and backup information.
+
+Run install:
 
 ```bash
 sudo bash install.sh
@@ -20,26 +33,50 @@ sudo bash install.sh
 
 Optional environment overrides:
 
-- `SM2_SOURCE_URL`: required explicit Supermon2 archive URL (single source used for the run)
-- `DEFAULT_SM2_SOURCE_URL` in `install.sh`: optional fallback if you decide to pin one manually
-- `SM2_INSTALL_DIR`: target install directory (default: detected Apache document root + `/supermon2`)
-- `SM2_IGNORE_ENV_CHECK=1`: bypass strict Debian/ASL checks
-- `SM2_AUTO_DIALOG=1`: auto-handle upstream `dialog`/`read` prompts (default: enabled)
+- `SM2_SOURCE_URL`: alternate single source URL for the Supermon2 V2.0 installer script.
+- `SM2_INSTALL_DIR`: install directory override (default: detected docroot + `/supermon2`).
+- `SM2_IGNORE_ENV_CHECK=1`: bypass strict ASL3/Debian/PHP checks.
+- `SM2_AUTO_DIALOG=0`: disable prompt automation and run upstream prompts interactively.
 
-The installer does not try multiple URLs. Each run uses exactly one source URL: `SM2_SOURCE_URL` if set, otherwise `DEFAULT_SM2_SOURCE_URL`.
-When auto dialog handling is enabled, upstream prompt invocations are logged to `.../extracted/dialog-prompts.log` in the installer temp workspace.
+## ASL3 compatibility changes
+
+Compatibility changes are applied as a thin layer in this project, not by editing upstream tar contents:
+
+- Debian 12 / Apache path compatibility:
+	- Temporary runtime compatibility for upstream `/srv/http` assumptions.
+	- Normalization to ASL3 web paths under `/var/www/html`.
+- PHP 8 compatibility:
+	- Convert deprecated string offset syntax from `$var{0}` to `$var[0]`.
+	- Convert short PHP open tags to `<?php`.
+- File permissions:
+	- Directories set to `755`, files to `644`, and group-readable for `www-data` when present.
+
+Patch files:
+
+- `patches/php8-compat.sed`
+- `patches/asl3-compat.sed`
 
 ## Verification
+
+Run verification:
 
 ```bash
 sudo bash verify.sh
 ```
 
-Optional:
+Optional install directory:
 
 ```bash
 sudo bash verify.sh --install-dir /var/www/html/supermon2
 ```
+
+Verification checks:
+
+- PHP syntax
+- required files
+- Apache configuration
+- permissions
+- AMI configuration (when present)
 
 ## Uninstall / rollback
 
