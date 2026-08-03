@@ -145,12 +145,53 @@ for arg in "$@"; do
     prev="$arg"
 done
 
+mode=""
+mode_index=0
+idx=0
+for arg in "$@"; do
+    idx=$((idx + 1))
+    case "$arg" in
+        --menu|--radiolist|--checklist|--inputbox)
+            mode="$arg"
+            mode_index=$idx
+            break
+            ;;
+    esac
+done
+
+choice=""
+if [ -n "$default_item" ]; then
+    choice="$default_item"
+elif [ "$mode" = "--menu" ] || [ "$mode" = "--radiolist" ] || [ "$mode" = "--checklist" ]; then
+    # dialog --menu/--radiolist/--checklist: option token begins after text,height,width,menu-height
+    target_index=$((mode_index + 5))
+    idx=0
+    for arg in "$@"; do
+        idx=$((idx + 1))
+        if [ "$idx" -eq "$target_index" ]; then
+            choice="$arg"
+            break
+        fi
+    done
+elif [ "$mode" = "--inputbox" ]; then
+    # dialog --inputbox: optional init value is the next token after text,height,width
+    target_index=$((mode_index + 4))
+    idx=0
+    for arg in "$@"; do
+        idx=$((idx + 1))
+        if [ "$idx" -eq "$target_index" ]; then
+            choice="$arg"
+            break
+        fi
+    done
+fi
+
 if printf ' %s ' "$*" | grep -Eq ' --(yesno|msgbox|infobox|textbox|tailbox|gauge|pause) '; then
     exit 0
 fi
 
-if [ -n "$default_item" ]; then
-    printf '%s\n' "$default_item" >&2
+if [ -n "$choice" ]; then
+    printf '%s\n' "$choice" >&2
 fi
 
 exit 0
