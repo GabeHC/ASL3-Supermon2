@@ -115,6 +115,7 @@ extract_archive() {
     local archive="$1"
     local out_dir="$2"
     local run_file
+    local dialog_shim_dir
 
     mkdir -p "$out_dir"
     run_file="$out_dir/supermon2-V2.0.tar"
@@ -123,10 +124,50 @@ extract_archive() {
     chmod 750 "$run_file" || die "Failed to chmod upstream installer payload"
 
     log "Executing upstream Supermon2 payload script (per official instructions)"
-    (
-        cd "$out_dir"
-        bash ./supermon2-V2.0.tar
-    ) || die "Upstream Supermon2 payload execution failed"
+    if [ "${SM2_AUTO_DIALOG:-1}" = "1" ]; then
+        dialog_shim_dir="$out_dir/dialog-shim"
+        mkdir -p "$dialog_shim_dir"
+
+        cat > "$dialog_shim_dir/dialog" <<'EOF'
+#!/usr/bin/env bash
+set -uo pipefail
+
+log_file="${SM2_DIALOG_LOG_FILE:-/tmp/asl3-supermon2-dialog.log}"
+printf 'dialog %s\n' "$*" >> "$log_file"
+
+default_item=""
+prev=""
+for arg in "$@"; do
+    if [ "$prev" = "--default-item" ]; then
+        default_item="$arg"
+        break
+    fi
+    prev="$arg"
+done
+
+if printf ' %s ' "$*" | grep -Eq ' --(yesno|msgbox|infobox|textbox|tailbox|gauge|pause) '; then
+    exit 0
+fi
+
+if [ -n "$default_item" ]; then
+    printf '%s\n' "$default_item" >&2
+fi
+
+exit 0
+EOF
+        chmod 755 "$dialog_shim_dir/dialog"
+        ln -sf "$dialog_shim_dir/dialog" "$dialog_shim_dir/whiptail"
+
+        (
+            cd "$out_dir"
+            yes "" | env PATH="$dialog_shim_dir:$PATH" SM2_DIALOG_LOG_FILE="$out_dir/dialog-prompts.log" bash ./supermon2-V2.0.tar
+        ) || die "Upstream Supermon2 payload execution failed"
+    else
+        (
+            cd "$out_dir"
+            bash ./supermon2-V2.0.tar
+        ) || die "Upstream Supermon2 payload execution failed"
+    fi
 
     return 0
 }
@@ -293,7 +334,7 @@ main() {
     log "Install directory: $install_dir"
 
     local archive_file extracted_dir src_dir source_url backup_file verify_result
-    TMPDIR_PATH=$(mktemp -d)
+    TMPDIR_PATH=$(mktemp -d /root/asl3-supermon2.XXXXXX)
     trap cleanup EXIT
 
     archive_file="$TMPDIR_PATH/supermon2.archive"

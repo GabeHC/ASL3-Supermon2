@@ -24,8 +24,10 @@ Optional environment overrides:
 - `DEFAULT_SM2_SOURCE_URL` in `install.sh`: optional fallback if you decide to pin one manually
 - `SM2_INSTALL_DIR`: target install directory (default: detected Apache document root + `/supermon2`)
 - `SM2_IGNORE_ENV_CHECK=1`: bypass strict Debian/ASL checks
+- `SM2_AUTO_DIALOG=1`: auto-handle upstream `dialog`/`read` prompts (default: enabled)
 
 The installer does not try multiple URLs. Each run uses exactly one source URL: `SM2_SOURCE_URL` if set, otherwise `DEFAULT_SM2_SOURCE_URL`.
+When auto dialog handling is enabled, upstream prompt invocations are logged to `.../extracted/dialog-prompts.log` in the installer temp workspace.
 
 ## Verification
 
