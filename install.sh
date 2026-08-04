@@ -3,6 +3,7 @@ set -euo pipefail
 
 PROJECT_NAME="ASL3-Supermon2"
 DEFAULT_INSTALL_SUBDIR="supermon2"
+LEGACY_SUPERMON_SUBDIR="supermon"
 DEFAULT_INSTALL_PARENT="/srv/http"
 DEFAULT_SM2_SOURCE_URL="https://crompton.com/hamradio/supermon2/supermon2-V2.0.tar"
 BACKUP_DIR="/var/backups/asl3-supermon2"
@@ -259,6 +260,7 @@ prepare_install_parent() {
     local install_dir="$1"
 
     mkdir -p "$(dirname "$install_dir")"
+    mkdir -p "$install_dir/user_files"
 }
 
 preserve_existing_customizations() {
@@ -267,21 +269,36 @@ preserve_existing_customizations() {
 
     local install_dir
     local relative_path
+    local source_path
 
     mkdir -p "$preserve_dir"
 
     for install_dir in "$@"; do
         [ -d "$install_dir" ] || continue
 
-        for relative_path in ".htpasswd" "allmon.ini"; do
-            if [ -f "$install_dir/$relative_path" ]; then
+        for relative_path in ".htpasswd"; do
+            if [ -f "$install_dir/$relative_path" ] && [ ! -f "$preserve_dir/$relative_path" ]; then
                 mkdir -p "$preserve_dir/$(dirname "$relative_path")"
                 cp -a "$install_dir/$relative_path" "$preserve_dir/$relative_path"
             fi
         done
 
+        for relative_path in "allmon.ini" "favorites.ini"; do
+            source_path=""
+            if [ -f "$install_dir/user_files/$relative_path" ]; then
+                source_path="$install_dir/user_files/$relative_path"
+            elif [ -f "$install_dir/$relative_path" ]; then
+                source_path="$install_dir/$relative_path"
+            fi
+
+            if [ -n "$source_path" ] && [ ! -f "$preserve_dir/user_files/$relative_path" ]; then
+                mkdir -p "$preserve_dir/user_files"
+                cp -a "$source_path" "$preserve_dir/user_files/$relative_path"
+            fi
+        done
+
         for relative_path in "backgrounds" "images" "images/backgrounds" "imgs" "imgs/backgrounds"; do
-            if [ -d "$install_dir/$relative_path" ]; then
+            if [ -d "$install_dir/$relative_path" ] && [ ! -d "$preserve_dir/$relative_path" ]; then
                 mkdir -p "$preserve_dir/$relative_path"
                 cp -a "$install_dir/$relative_path/." "$preserve_dir/$relative_path/"
             fi
@@ -310,9 +327,16 @@ restore_preserved_customizations() {
 
     [ -d "$preserve_dir" ] || return 0
 
-    for relative_path in ".htpasswd" "allmon.ini"; do
+    for relative_path in ".htpasswd"; do
         if [ -f "$preserve_dir/$relative_path" ]; then
             cp -a "$preserve_dir/$relative_path" "$install_dir/$relative_path"
+        fi
+    done
+
+    for relative_path in "allmon.ini" "favorites.ini"; do
+        if [ -f "$preserve_dir/user_files/$relative_path" ]; then
+            mkdir -p "$install_dir/user_files"
+            cp -a "$preserve_dir/user_files/$relative_path" "$install_dir/user_files/$relative_path"
         fi
     done
 
@@ -470,7 +494,7 @@ main() {
     log "Apache document root: $docroot"
     log "Install directory: $install_dir"
 
-    local archive_file extracted_dir src_dir source_url backup_file existing_install_dir legacy_install_dir preserve_dir verify_result
+    local archive_file extracted_dir src_dir source_url backup_file existing_install_dir legacy_install_dir legacy_supermon_dir preserve_dir verify_result
     TMPDIR_PATH=$(mktemp -d /root/asl3-supermon2.XXXXXX)
     trap cleanup EXIT
 
@@ -479,6 +503,7 @@ main() {
     preserve_dir="$TMPDIR_PATH/preserve"
 
     legacy_install_dir="$docroot/$DEFAULT_INSTALL_SUBDIR"
+    legacy_supermon_dir="$docroot/$LEGACY_SUPERMON_SUBDIR"
     existing_install_dir="$install_dir"
     if [ ! -d "$existing_install_dir" ] && [ -d "$legacy_install_dir" ]; then
         existing_install_dir="$legacy_install_dir"
@@ -486,7 +511,7 @@ main() {
 
     source_url=$(download_supermon2 "$archive_file")
     backup_file=$(backup_existing_install "$existing_install_dir")
-    preserve_existing_customizations "$preserve_dir" "$existing_install_dir" "$legacy_install_dir"
+    preserve_existing_customizations "$preserve_dir" "$existing_install_dir" "$legacy_install_dir" "$legacy_supermon_dir"
     prepare_install_parent "$install_dir"
     extract_archive "$archive_file" "$extracted_dir"
     src_dir=$(locate_source_root "$extracted_dir" "$install_dir")
