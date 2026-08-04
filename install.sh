@@ -283,7 +283,7 @@ preserve_existing_customizations() {
             fi
         done
 
-        for relative_path in "allmon.ini" "favorites.ini"; do
+        for relative_path in "allmon.ini" "favorites.ini" "global.inc"; do
             source_path=""
             if [ -f "$install_dir/user_files/$relative_path" ]; then
                 source_path="$install_dir/user_files/$relative_path"
@@ -333,7 +333,7 @@ restore_preserved_customizations() {
         fi
     done
 
-    for relative_path in "allmon.ini" "favorites.ini"; do
+    for relative_path in "allmon.ini" "favorites.ini" "global.inc"; do
         if [ -f "$preserve_dir/user_files/$relative_path" ]; then
             mkdir -p "$install_dir/user_files"
             cp -a "$preserve_dir/user_files/$relative_path" "$install_dir/user_files/$relative_path"
@@ -511,7 +511,7 @@ main() {
 
     source_url=$(download_supermon2 "$archive_file")
     backup_file=$(backup_existing_install "$existing_install_dir")
-    preserve_existing_customizations "$preserve_dir" "$existing_install_dir" "$legacy_install_dir" "$legacy_supermon_dir"
+    preserve_existing_customizations "$preserve_dir" "$legacy_supermon_dir" "$existing_install_dir" "$legacy_install_dir"
     prepare_install_parent "$install_dir"
     extract_archive "$archive_file" "$extracted_dir"
     src_dir=$(locate_source_root "$extracted_dir" "$install_dir")
