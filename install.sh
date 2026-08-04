@@ -255,6 +255,12 @@ backup_existing_install() {
     printf '%s\n' "$backup_file"
 }
 
+prepare_install_parent() {
+    local install_dir="$1"
+
+    mkdir -p "$(dirname "$install_dir")"
+}
+
 preserve_existing_customizations() {
     local preserve_dir="$1"
     shift
@@ -481,6 +487,7 @@ main() {
     source_url=$(download_supermon2 "$archive_file")
     backup_file=$(backup_existing_install "$existing_install_dir")
     preserve_existing_customizations "$preserve_dir" "$existing_install_dir" "$legacy_install_dir"
+    prepare_install_parent "$install_dir"
     extract_archive "$archive_file" "$extracted_dir"
     src_dir=$(locate_source_root "$extracted_dir" "$install_dir")
 
