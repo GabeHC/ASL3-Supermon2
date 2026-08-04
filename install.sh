@@ -350,10 +350,16 @@ restore_preserved_customizations() {
 
 apply_compatibility_fixes() {
     local install_dir="$1"
+    local ami_file="$install_dir/amifunctions.inc"
 
-    log "Applying PHP 8 compatibility fixes"
+    log "Applying compatibility fixes"
 
     find "$install_dir" -type f -name '*.php' -exec sed -E -i -f "$SCRIPT_DIR/patches/php8-compat.sed" {} +
+
+    # Supermon2 lookup compatibility: support AMI Action: Command output format on Asterisk 22.
+    if [ -f "$ami_file" ]; then
+        sed -E -i -f "$SCRIPT_DIR/patches/ami-command-compat.sed" "$ami_file"
+    fi
 
     # Convert short open tags to full PHP tags where needed.
     while IFS= read -r -d '' php_file; do
