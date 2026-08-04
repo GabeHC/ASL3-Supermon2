@@ -4,6 +4,8 @@ set -euo pipefail
 PROJECT_NAME="ASL3-Supermon2"
 STATE_FILE="/var/lib/asl3-supermon2/install.meta"
 BACKUP_DIR="/var/backups/asl3-supermon2"
+APACHE_CONF_NAME="asl3-supermon2"
+APACHE_CONF_FILE="/etc/apache2/conf-available/$APACHE_CONF_NAME.conf"
 
 log() {
     printf '[%s] %s\n' "$PROJECT_NAME" "$*"
@@ -57,6 +59,23 @@ restore_backup() {
     fi
 }
 
+remove_apache_alias_config() {
+    if command -v a2disconf >/dev/null 2>&1; then
+        a2disconf "$APACHE_CONF_NAME" >/dev/null 2>&1 || true
+    fi
+
+    rm -f "$APACHE_CONF_FILE"
+
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active apache2 >/dev/null 2>&1; then
+        systemctl reload apache2 || true
+        return
+    fi
+
+    if command -v service >/dev/null 2>&1; then
+        service apache2 reload || true
+    fi
+}
+
 main() {
     require_root
 
@@ -78,10 +97,11 @@ main() {
 
     if [ -z "$install_dir" ]; then
         # Best effort fallback path when state file is unavailable.
-        install_dir="/var/www/html/supermon2"
+        install_dir="/srv/http/supermon2"
     fi
 
     restore_backup "$backup_file" "$install_dir"
+    remove_apache_alias_config
 
     log "Uninstall complete. Restored backup to: $install_dir"
 }

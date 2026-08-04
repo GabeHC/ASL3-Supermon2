@@ -14,7 +14,9 @@ The wrapper only:
 
 - Detects ASL3 / Debian 12
 - Applies known PHP 8 compatibility fixes
-- Provides temporary compatibility where required
+- Installs Supermon2 at `/srv/http/supermon2`
+- Publishes it through an Apache Alias
+- Reuses existing authentication/config/assets from a prior install
 - Verifies installation
 
 All other installation logic remains the responsibility of the official Supermon2 installer.
@@ -25,7 +27,7 @@ All other installation logic remains the responsibility of the official Supermon
 
 - AllStarLink 3
 - Debian 12
-- Apache on Debian (`/var/www/html`)
+- Apache on Debian
 - PHP 8.x
 
 ## Installation flow
@@ -35,10 +37,13 @@ The installer mirrors the official Supermon2 V2.0 flow:
 1. Detect ASL3, Debian version, PHP version, and Apache document root.
 2. Download the upstream V2.0 installer script.
 3. Run the upstream script directly (`./supermon2-V2.0.tar`) and auto-answer the observed yes/no prompts.
-4. Apply ASL3 compatibility patches.
-5. Fix file permissions.
-6. Run verification.
-7. Save install metadata and backup information.
+4. Install files to `/srv/http/supermon2`.
+5. Reapply existing `.htpasswd`, `allmon.ini`, and custom image/background assets when present.
+6. Apply PHP 8 compatibility fixes.
+7. Configure Apache Alias `/supermon2` with `DirectoryIndex index.php`.
+8. Fix file permissions.
+9. Run verification.
+10. Save install metadata and backup information.
 
 Run install:
 
@@ -49,7 +54,7 @@ sudo bash install.sh
 Optional environment overrides:
 
 - `SM2_SOURCE_URL`: alternate single source URL for the Supermon2 V2.0 installer script.
-- `SM2_INSTALL_DIR`: install directory override (default: detected docroot + `/supermon2`).
+- `SM2_INSTALL_DIR`: install directory override (default: `/srv/http/supermon2`).
 - `SM2_IGNORE_ENV_CHECK=1`: bypass strict ASL3/Debian/PHP checks.
 - `SM2_AUTO_DIALOG=0`: disable prompt automation and run upstream prompts interactively.
 
@@ -57,11 +62,11 @@ Optional environment overrides:
 
 Compatibility changes are applied as a thin layer in this project, not by editing upstream tar contents:
 
-- Debian 12 / Apache path compatibility:
-	- Temporary runtime compatibility for upstream `/srv/http` assumptions.
-	- Installer behavior: if `/srv/http` does not exist, a temporary `/srv/http -> <Apache parent>` symlink is created for the run and removed during cleanup.
-	- Safety behavior: if `/srv/http` already exists before install, installer does not delete or replace it.
-	- Normalization to ASL3 web paths under `/var/www/html`.
+- Apache integration:
+	- Install path is `/srv/http/supermon2`.
+	- Apache serves the app through `Alias /supermon2 /srv/http/supermon2`.
+	- `DirectoryIndex index.php` is set for the Supermon2 directory.
+	- Existing `.htpasswd`, `allmon.ini`, and custom image/background assets are preserved across reinstalls.
 - PHP 8 compatibility:
 	- Convert deprecated string offset syntax from `$var{0}` to `$var[0]`.
 	- Convert short PHP open tags to `<?php`.
@@ -71,7 +76,6 @@ Compatibility changes are applied as a thin layer in this project, not by editin
 Patch files:
 
 - `patches/php8-compat.sed`
-- `patches/asl3-compat.sed`
 
 ## Verification
 
@@ -84,14 +88,14 @@ sudo bash verify.sh
 Optional install directory:
 
 ```bash
-sudo bash verify.sh --install-dir /var/www/html/supermon2
+sudo bash verify.sh --install-dir /srv/http/supermon2
 ```
 
 Verification checks:
 
 - PHP syntax
 - required files
-- Apache configuration
+- Apache Alias and `DirectoryIndex index.php`
 - permissions
 - AMI configuration (when present)
 

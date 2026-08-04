@@ -3,6 +3,8 @@ set -euo pipefail
 
 PROJECT_NAME="ASL3-Supermon2"
 DEFAULT_INSTALL_SUBDIR="supermon2"
+DEFAULT_INSTALL_DIR="/srv/http/$DEFAULT_INSTALL_SUBDIR"
+APACHE_CONF_FILE="/etc/apache2/conf-available/asl3-supermon2.conf"
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -117,12 +119,22 @@ check_apache_config() {
         fail "Apache document root missing ($docroot)"
     fi
 
-    if [[ "$install_dir" == "$docroot"/* ]]; then
-        pass "Supermon2 path is under Apache document root"
-    elif grep -Rqs -- "$install_dir" /etc/apache2/sites-enabled /etc/apache2/conf-enabled 2>/dev/null; then
+    if grep -Rqs -- "$install_dir" /etc/apache2/sites-enabled /etc/apache2/conf-enabled /etc/apache2/conf-available 2>/dev/null; then
         pass "Apache references install path ($install_dir)"
     else
         fail "Apache does not reference install path ($install_dir)"
+    fi
+
+    if grep -Eq "^[[:space:]]*Alias[[:space:]]+/supermon2[[:space:]]+$install_dir/?[[:space:]]*$" "$APACHE_CONF_FILE" 2>/dev/null; then
+        pass "Apache alias points /supermon2 to $install_dir"
+    else
+        fail "Apache alias for /supermon2 is missing or incorrect"
+    fi
+
+    if grep -Eq '^[[:space:]]*DirectoryIndex[[:space:]]+index\.php([[:space:]]|$)' "$APACHE_CONF_FILE" 2>/dev/null; then
+        pass "Apache DirectoryIndex includes index.php"
+    else
+        fail "Apache DirectoryIndex is not set to index.php"
     fi
 }
 
@@ -179,7 +191,7 @@ else
     if [ -z "${DOCROOT:-}" ]; then
         DOCROOT="/var/www/html"
     fi
-    INSTALL_DIR="$DOCROOT/$DEFAULT_INSTALL_SUBDIR"
+    INSTALL_DIR="$DEFAULT_INSTALL_DIR"
 fi
 
 if [ ! -d "$INSTALL_DIR" ]; then

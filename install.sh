@@ -3,14 +3,16 @@ set -euo pipefail
 
 PROJECT_NAME="ASL3-Supermon2"
 DEFAULT_INSTALL_SUBDIR="supermon2"
+DEFAULT_INSTALL_PARENT="/srv/http"
 DEFAULT_SM2_SOURCE_URL="https://crompton.com/hamradio/supermon2/supermon2-V2.0.tar"
 BACKUP_DIR="/var/backups/asl3-supermon2"
 STATE_DIR="/var/lib/asl3-supermon2"
 STATE_FILE="$STATE_DIR/install.meta"
+APACHE_CONF_NAME="asl3-supermon2"
+APACHE_CONF_FILE="/etc/apache2/conf-available/$APACHE_CONF_NAME.conf"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMPDIR_PATH=""
-CREATED_SRV_HTTP_LINK="0"
 
 log() {
     printf '[%s] %s\n' "$PROJECT_NAME" "$*" >&2
@@ -24,10 +26,6 @@ die() {
 cleanup() {
     if [ -n "${TMPDIR_PATH:-}" ] && [ -d "$TMPDIR_PATH" ]; then
         rm -rf "$TMPDIR_PATH"
-    fi
-
-    if [ "$CREATED_SRV_HTTP_LINK" = "1" ] && [ -L /srv/http ]; then
-        rm -f /srv/http
     fi
 }
 
@@ -218,29 +216,10 @@ EOF
     return 0
 }
 
-prepare_upstream_compat_paths() {
-    local install_dir="$1"
-    local install_parent
-
-    install_parent="$(dirname "$install_dir")"
-
-    if [ ! -e /srv/http ]; then
-        ln -s "$install_parent" /srv/http
-        CREATED_SRV_HTTP_LINK="1"
-        log "Created temporary compatibility link: /srv/http -> $install_parent"
-    fi
-
-    mkdir -p /srv/http
-}
-
 locate_source_root() {
     local extracted_root="$1"
+    local install_dir="$2"
     local hit
-
-    if [ -f /srv/http/supermon2/index.php ]; then
-        printf '%s\n' "/srv/http/supermon2"
-        return 0
-    fi
 
     if [ -f "$extracted_root/index.php" ]; then
         printf '%s\n' "$extracted_root"
@@ -250,6 +229,11 @@ locate_source_root() {
     hit=$(find "$extracted_root" -mindepth 1 -maxdepth 2 -type f -name 'index.php' | head -n1 || true)
     if [ -n "$hit" ]; then
         dirname "$hit"
+        return 0
+    fi
+
+    if [ -f "$install_dir/index.php" ]; then
+        printf '%s\n' "$install_dir"
         return 0
     fi
 
@@ -271,6 +255,34 @@ backup_existing_install() {
     printf '%s\n' "$backup_file"
 }
 
+preserve_existing_customizations() {
+    local preserve_dir="$1"
+    shift
+
+    local install_dir
+    local relative_path
+
+    mkdir -p "$preserve_dir"
+
+    for install_dir in "$@"; do
+        [ -d "$install_dir" ] || continue
+
+        for relative_path in ".htpasswd" "allmon.ini"; do
+            if [ -f "$install_dir/$relative_path" ]; then
+                mkdir -p "$preserve_dir/$(dirname "$relative_path")"
+                cp -a "$install_dir/$relative_path" "$preserve_dir/$relative_path"
+            fi
+        done
+
+        for relative_path in "backgrounds" "images" "images/backgrounds" "imgs" "imgs/backgrounds"; do
+            if [ -d "$install_dir/$relative_path" ]; then
+                mkdir -p "$preserve_dir/$relative_path"
+                cp -a "$install_dir/$relative_path/." "$preserve_dir/$relative_path/"
+            fi
+        done
+    done
+}
+
 install_supermon2() {
     local src_dir="$1"
     local install_dir="$2"
@@ -285,21 +297,74 @@ install_supermon2() {
     fi
 }
 
+restore_preserved_customizations() {
+    local preserve_dir="$1"
+    local install_dir="$2"
+    local relative_path
+
+    [ -d "$preserve_dir" ] || return 0
+
+    for relative_path in ".htpasswd" "allmon.ini"; do
+        if [ -f "$preserve_dir/$relative_path" ]; then
+            cp -a "$preserve_dir/$relative_path" "$install_dir/$relative_path"
+        fi
+    done
+
+    for relative_path in "backgrounds" "images" "images/backgrounds" "imgs" "imgs/backgrounds"; do
+        if [ -d "$preserve_dir/$relative_path" ]; then
+            mkdir -p "$install_dir/$relative_path"
+            cp -a "$preserve_dir/$relative_path/." "$install_dir/$relative_path/"
+        fi
+    done
+}
+
 apply_compatibility_fixes() {
     local install_dir="$1"
-    local sed_file
 
-    log "Applying ASL3 and PHP 8 compatibility fixes"
+    log "Applying PHP 8 compatibility fixes"
 
-    for sed_file in "$SCRIPT_DIR"/patches/*.sed; do
-        [ -f "$sed_file" ] || continue
-        find "$install_dir" -type f -name '*.php' -exec sed -E -i -f "$sed_file" {} +
-    done
+    find "$install_dir" -type f -name '*.php' -exec sed -E -i -f "$SCRIPT_DIR/patches/php8-compat.sed" {} +
 
     # Convert short open tags to full PHP tags where needed.
     while IFS= read -r -d '' php_file; do
         perl -0777 -i -pe 's/<\?(?!php|=|xml)/<?php /g' "$php_file"
     done < <(find "$install_dir" -type f -name '*.php' -print0)
+}
+
+write_apache_alias_config() {
+    local install_dir="$1"
+
+    log "Writing Apache alias configuration: $APACHE_CONF_FILE"
+    mkdir -p "$(dirname "$APACHE_CONF_FILE")"
+
+    cat > "$APACHE_CONF_FILE" <<EOF
+Alias /supermon2 $install_dir
+
+<Directory $install_dir>
+    Options FollowSymLinks
+    AllowOverride All
+    Require all granted
+    DirectoryIndex index.php
+</Directory>
+EOF
+
+    if command -v a2enconf >/dev/null 2>&1; then
+        a2enconf "$APACHE_CONF_NAME" >/dev/null 2>&1 || true
+    fi
+}
+
+reload_apache() {
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active apache2 >/dev/null 2>&1; then
+        systemctl reload apache2
+        return 0
+    fi
+
+    if command -v service >/dev/null 2>&1; then
+        service apache2 reload
+        return 0
+    fi
+
+    return 1
 }
 
 fix_permissions() {
@@ -385,7 +450,7 @@ main() {
     docroot=$(detect_apache_docroot || true)
     [ -n "$docroot" ] || die "Unable to detect Apache document root"
 
-    local install_dir="${SM2_INSTALL_DIR:-$docroot/$DEFAULT_INSTALL_SUBDIR}"
+    local install_dir="${SM2_INSTALL_DIR:-$DEFAULT_INSTALL_PARENT/$DEFAULT_INSTALL_SUBDIR}"
 
     if [ "${SM2_IGNORE_ENV_CHECK:-0}" != "1" ]; then
         [[ "$debian_version" == 12* ]] || die "Debian 12 is required (detected: $debian_version). Set SM2_IGNORE_ENV_CHECK=1 to bypass."
@@ -399,24 +464,34 @@ main() {
     log "Apache document root: $docroot"
     log "Install directory: $install_dir"
 
-    local archive_file extracted_dir src_dir source_url backup_file verify_result
+    local archive_file extracted_dir src_dir source_url backup_file existing_install_dir legacy_install_dir preserve_dir verify_result
     TMPDIR_PATH=$(mktemp -d /root/asl3-supermon2.XXXXXX)
     trap cleanup EXIT
 
     archive_file="$TMPDIR_PATH/supermon2.archive"
     extracted_dir="$TMPDIR_PATH/extracted"
+    preserve_dir="$TMPDIR_PATH/preserve"
+
+    legacy_install_dir="$docroot/$DEFAULT_INSTALL_SUBDIR"
+    existing_install_dir="$install_dir"
+    if [ ! -d "$existing_install_dir" ] && [ -d "$legacy_install_dir" ]; then
+        existing_install_dir="$legacy_install_dir"
+    fi
 
     source_url=$(download_supermon2 "$archive_file")
-    backup_file=$(backup_existing_install "$install_dir")
-    prepare_upstream_compat_paths "$install_dir"
+    backup_file=$(backup_existing_install "$existing_install_dir")
+    preserve_existing_customizations "$preserve_dir" "$existing_install_dir" "$legacy_install_dir"
     extract_archive "$archive_file" "$extracted_dir"
-    src_dir=$(locate_source_root "$extracted_dir")
+    src_dir=$(locate_source_root "$extracted_dir" "$install_dir")
 
     if [ "$src_dir" != "$install_dir" ]; then
         install_supermon2 "$src_dir" "$install_dir"
     fi
+    restore_preserved_customizations "$preserve_dir" "$install_dir"
     apply_compatibility_fixes "$install_dir"
     fix_permissions "$install_dir"
+    write_apache_alias_config "$install_dir"
+    reload_apache || log "Apache reload was not completed automatically"
 
     if bash "$SCRIPT_DIR/verify.sh" --install-dir "$install_dir"; then
         verify_result="PASS"
