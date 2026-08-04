@@ -61,6 +61,11 @@ function AMIcommand($fp, $cmdString) {\
         }\
 \
         if (count($output) > 0) {\
+            // Supermon2 astlookup expects a single line for rpt lookup responses.\
+            if (preg_match('/^\\s*rpt\\s+lookup\\s+/i', $cmdString)) {\
+                return($output[0]);\
+            }\
+\
             return(implode("\\n", $output));\
         }\
 \
