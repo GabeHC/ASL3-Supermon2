@@ -2,45 +2,26 @@
 
 ASL3-Supermon2 restores Supermon2 on ASL3 (Debian 12 + PHP 8) with a thin compatibility wrapper.
 
-## Installation
-
-Option A: clone the repository.
-
-```bash
-git clone https://github.com/GabeHC/ASL3-Supermon2.git
-cd ASL3-Supermon2
-```
-
-Option B: download only the installer script.
+## 🚀 Installation
 
 ```bash
 wget -O install.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/install.sh
-```
-
-Run install.
-
-```bash
 sudo bash install.sh
 ```
 
-Run verify.
+## ✅ Verify
 
 ```bash
+wget -O verify.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/verify.sh
 sudo bash verify.sh
 ```
 
-Run uninstall / rollback.
+## 🗑️ Uninstall
 
 ```bash
+wget -O uninstall.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/uninstall.sh
 sudo bash uninstall.sh
 ```
-
-Optional environment overrides:
-
-- `SM2_SOURCE_URL`: alternate source URL for the upstream Supermon2 V2.0 script.
-- `SM2_INSTALL_DIR`: install directory override (default: `/srv/http/supermon2`).
-- `SM2_IGNORE_ENV_CHECK=1`: bypass strict ASL3/Debian/PHP checks.
-- `SM2_AUTO_DIALOG=0`: disable prompt automation and run upstream prompts interactively.
 
 ## What the installer does
 
@@ -58,7 +39,7 @@ Use this repeatable validation loop after updates:
 
 `git pull` → `uninstall` → `install` → `browser` → `verify`
 
-## Notes
+## ⚠️ Notes
 
 - This project does not redesign Supermon2.
 - It keeps upstream behavior and adds only the compatibility layer needed for ASL3/PHP8.
