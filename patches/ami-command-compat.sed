@@ -63,7 +63,21 @@ function AMIcommand($fp, $cmdString) {\
         if (count($output) > 0) {\
             // Supermon2 astlookup expects a single line for rpt lookup responses.\
             if (preg_match('/^\\s*rpt\\s+lookup\\s+/i', $cmdString)) {\
-                return($output[0]);\
+                $lookupLine = $output[0];\
+\
+                // Preserve older/legacy format if Method/Actual fields are already present.\
+                if (stripos($lookupLine, 'Method:') !== FALSE && stripos($lookupLine, 'Actual:') !== FALSE) {\
+                    return($lookupLine);\
+                }\
+\
+                // Asterisk 22 commonly returns: "Node: NNNN Data: radio@host:port/node,NONE".\
+                if (preg_match('/^Node:\\s*([0-9]+)\\s+Data:\\s*(.+)$/i', $lookupLine, $m) === 1) {\
+                    $nodeId = $m[1];\
+                    $data = trim(preg_replace('/,.*/', '', $m[2]));\
+                    return("Node: $nodeId,Method: DNS,Actual: DNS,Data: $data");\
+                }\
+\
+                return($lookupLine);\
             }\
 \
             return(implode("\\n", $output));\
