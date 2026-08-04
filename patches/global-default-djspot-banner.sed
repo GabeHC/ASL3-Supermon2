@@ -1,0 +1,1 @@
+s~^[[:space:]]*\$BACKGROUND[[:space:]]*=[[:space:]]*".*"[[:space:]]*;[[:space:]]*$~$BACKGROUND = "images/djspot-bk.jpg";~

@@ -44,6 +44,7 @@ require_command() {
 require_local_assets() {
     [ -f "$SCRIPT_DIR/verify.sh" ] || die "Missing required script: $SCRIPT_DIR/verify.sh"
     [ -d "$SCRIPT_DIR/patches" ] || die "Missing required directory: $SCRIPT_DIR/patches"
+    [ -f "$SCRIPT_DIR/assets/djspot-bk.jpg" ] || die "Missing required file: $SCRIPT_DIR/assets/djspot-bk.jpg"
 }
 
 detect_debian_version() {
@@ -352,6 +353,9 @@ apply_compatibility_fixes() {
     local install_dir="$1"
     local ami_file="$install_dir/amifunctions.inc"
     local index_file="$install_dir/index.php"
+    local global_inc_file="$install_dir/user_files/global.inc"
+    local banner_source_file="$SCRIPT_DIR/assets/djspot-bk.jpg"
+    local banner_target_dir="$install_dir/images"
 
     log "Applying compatibility fixes"
 
@@ -365,6 +369,13 @@ apply_compatibility_fixes() {
     # Default homepage behavior: open directly to All Nodes when configured.
     if [ -f "$index_file" ]; then
         sed -E -i -f "$SCRIPT_DIR/patches/index-default-allnodes.sed" "$index_file"
+    fi
+
+    # DJSpot default banner: copy image and set global.inc background image path.
+    mkdir -p "$banner_target_dir"
+    cp -f "$banner_source_file" "$banner_target_dir/djspot-bk.jpg"
+    if [ -f "$global_inc_file" ]; then
+        sed -E -i -f "$SCRIPT_DIR/patches/global-default-djspot-banner.sed" "$global_inc_file"
     fi
 
     # Convert short open tags to full PHP tags where needed.
