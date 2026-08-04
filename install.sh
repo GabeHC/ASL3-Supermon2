@@ -351,6 +351,7 @@ restore_preserved_customizations() {
 apply_compatibility_fixes() {
     local install_dir="$1"
     local ami_file="$install_dir/amifunctions.inc"
+    local index_file="$install_dir/index.php"
 
     log "Applying compatibility fixes"
 
@@ -359,6 +360,11 @@ apply_compatibility_fixes() {
     # Supermon2 lookup compatibility: support AMI Action: Command output format on Asterisk 22.
     if [ -f "$ami_file" ]; then
         sed -E -i -f "$SCRIPT_DIR/patches/ami-command-compat.sed" "$ami_file"
+    fi
+
+    # Default homepage behavior: open directly to All Nodes when configured.
+    if [ -f "$index_file" ]; then
+        sed -E -i -f "$SCRIPT_DIR/patches/index-default-allnodes.sed" "$index_file"
     fi
 
     # Convert short open tags to full PHP tags where needed.
