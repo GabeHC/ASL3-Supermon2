@@ -106,3 +106,27 @@ sudo bash uninstall.sh
 ```
 
 `uninstall.sh` restores the latest backup created by `install.sh`.
+
+## Release notes
+
+### V1.1
+
+- Migration now matches an existing Supermon runtime installation by default.
+- Runtime config source precedence now favors legacy Supermon at `/var/www/html/supermon` before prior Supermon2 files.
+- Migrates runtime files used by Supermon2:
+	- `.htpasswd` to install root
+	- `allmon.ini` to `user_files/allmon.ini`
+	- `favorites.ini` to `user_files/favorites.ini`
+	- `global.inc` to `user_files/global.inc`
+- Preserves custom image/background directories across reinstalls.
+- Installer creates `/srv/http` parent path before invoking upstream script (no `/srv/http` symlink).
+- Apache alias install model remains `/supermon2 -> /srv/http/supermon2` with `DirectoryIndex index.php`.
+
+Validated on host `10.0.0.24` with loop:
+
+1. `ssh pi@10.0.0.24`
+2. `sudo su -`
+3. `git pull`
+4. `bash uninstall.sh`
+5. `bash install.sh`
+6. Browser check of `/supermon/` and `/supermon2/`
