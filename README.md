@@ -2,24 +2,30 @@
 
 ASL3-Supermon2 restores Supermon2 on ASL3 (Debian 12 + PHP 8) with a thin compatibility wrapper.
 
-## 🚀 Installation
+## 1. Download
 
 ```bash
-wget -O install.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/install.sh
+git clone https://github.com/GabeHC/ASL3-Supermon2.git
+cd ASL3-Supermon2
+```
+
+## 2. Install
+
+```bash
 sudo bash install.sh
 ```
 
-## ✅ Verify
+## 3. Verify
 
 ```bash
-wget -O verify.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/verify.sh
+cd ASL3-Supermon2
 sudo bash verify.sh
 ```
 
-## 🗑️ Uninstall
+## 4. Uninstall
 
 ```bash
-wget -O uninstall.sh https://raw.githubusercontent.com/GabeHC/ASL3-Supermon2/main/uninstall.sh
+cd ASL3-Supermon2
 sudo bash uninstall.sh
 ```
 
